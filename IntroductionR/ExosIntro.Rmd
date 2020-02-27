@@ -1,0 +1,53 @@
+---
+title: "ExosIntro"
+author: "DIAMBAN Mamadou Lamine"
+date: "09/06/2018"
+output: pdf_document
+---
+
+# 3.1 À l’aide des fonctions rep, seq et c seulement, générer les séquences suivantes   
+
+a) 0 6 0 6 0 6
+```{r}
+rep(c(0,6),3)
+```
+
+
+b) 1 4 7 10
+```{r}
+seq(1,10,by=3)
+```
+
+c) 1 2 3 1 2 3 1 2 3 1 2 3
+```{r}
+rep(seq_len(3),4)    # ou encore rep(1:3, 4)
+```
+
+d) 1 2 2 3 3 3
+```{r}
+rep(1:3,1:3)
+```
+
+e) 1 1 1 2 2 3
+```{r}
+rep(1:3, 3:1)
+```
+
+f) 1 5.5 10
+```{r}
+seq(1,10,length=3)
+```
+
+g) 1 1 1 1 2 2 2 2 3 3 3 3
+```{r}
+rep(1:3,each=4)   # ou encore rep(1:3, rep(4,3))
+```
+# 3.2
+a) 1.1 1.2 1.3 1.4 1.5 1.6 1.7 1.8 1.9 2
+```{r}
+11:20 / 10
+```
+```{r}
+2 * 0:9 + 1
+```
+

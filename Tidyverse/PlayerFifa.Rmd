@@ -1,0 +1,38 @@
+---
+title: "FifaPlayer"
+author: "DIAMBAN Mamadou Lamine"
+date: "16/06/2018"
+output:
+  html_document:
+    df_print: paged
+    toc: yes
+  pdf_document:
+    toc: yes
+---
+```{r}
+rm(list=ls())
+library(tidyverse)
+library(knitr)
+library(kableExtra)
+```
+
+# Extraction des données
+Nous travaillons sur des données des équipes de la coupe du monde. Celles ci sont en pdf dont chaque page représente une équipe. Pour les extraire j'utilise la library **tabulizer**.
+```{r eval=FALSE}
+# pour voir toutes les fonctions et data set de cette bibliothèque
+library(help="tabulizer")  
+```
+```{r}
+library("tabulizer")
+```
+
+```{r}
+args(extract_tables)    # les arguments que prennent la fonction extract_table
+fichier <- "../../Donnees/fifa_player_list_1.pdf"
+df <- extract_tables(fichier)
+```
+```{r}
+class(df)
+head(df,1)
+```
+

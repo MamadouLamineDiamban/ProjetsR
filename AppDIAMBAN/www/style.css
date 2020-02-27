@@ -1,0 +1,87 @@
+@import url('https://fonts.googleapis.com/css?family=Josefin+Sans|Limelight|Mirza|Righteous');
+
+body, html {
+ margin:0;
+ padding:0;
+ overflow-x: hidden;
+ }
+
+/*** Menu *****/
+.navbar{
+	margin-left: -15px;
+	width: 110%;
+}
+
+.navbar-header {
+	margin-right:15px;
+	margin-left: 55px;
+	padding-left: 1%;
+}
+
+.navbar-header span{
+	font-family: 'Limelight', cursive;
+	font-size: 1.6em;
+	color: "red";
+}
+
+.navbar-nav{
+	font-family: 'Mirza', cursive;
+	font-size: 1.3em;
+	margin-left: 2%;
+}
+
+/****** Sous-onglet ******/
+.nav-tabs{
+	margin: 2% 2% 2% 25%;
+	font-family: 'Mirza', cursive;
+	font-size: 1.4em;
+}
+
+
+/*** Accueil *****/
+.accueil{
+	margin: -5% -5% 0 -5%;
+	width: 110%;
+	background: url("ferrari.png") no-repeat center fixed;
+	-webkit-background-size: cover; /* pour anciens Chrome et Safari */
+  	background-size: cover; /* version standardisée */
+	overflow-y:hidden;
+}
+
+
+/*** Autres Pages *****/
+.pages{
+	margin:20px 0 50px 0;
+}
+
+.row{
+	margin-bottom: 20px;
+	background: #FAFAFC;
+}
+.form-group:first-child{
+	margin-bottom: 50px;
+}
+
+.dataTable{
+	font-size: .7em; 
+}
+
+
+@media only screen and (min-width: 1101px) and (max-width: 1275px) {
+	.dataTable{
+	font-size: .6em; 
+	}
+}
+
+@media only screen and (min-width: 700px) and (max-width: 1100px) {
+	.dataTable{
+	font-size: .4em; 
+	}
+}
+
+
+
+
+
+
+

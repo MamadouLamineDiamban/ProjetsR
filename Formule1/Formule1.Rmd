@@ -1,0 +1,476 @@
+---
+title: "Formule 1"
+author: "DIAMBAN Mamadou Lamine"
+date: "23/10/2018"
+output:
+  pdf_document:
+    toc: yes
+    latex_engine: xelatex
+  word_document: default
+  html_document:
+    df_print: paged
+  html_notebook: 
+    toc: yes
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r warning=FALSE, message=FALSE}
+library(tidyverse)
+library(lubridate)
+library(ggmap)
+library(ggthemes)
+library(plotly)
+library(kableExtra)
+library(funModeling)
+library(circlize)
+library(colorspace)
+library(highcharter)
+
+
+myColors <- c("#E570F0","#1EB1F3","#1DBE7F",
+              "#C2D6ED","#009E73","#0072B2","#CC79A7")
+
+mycolors <- c(rainbow_hcl(5, start = 270, end = 150),
+              rainbow_hcl(5, start = 90, end = -30))
+```
+
+# Importation des données
+```{r warning=FALSE, message=FALSE}
+circuits <- read_csv("../../Donnees/formula1/circuits.csv")
+constructeurs <- read_csv("../../Donnees/formula1/constructors.csv")
+consResults <- read_csv("../../Donnees/formula1/constructorResults.csv")
+constructeurStandings <- read_csv("../../Donnees/formula1/constructorStandings.csv")
+drivers <- read_csv("../../Donnees/formula1/drivers.csv")
+driverStandings <- read_csv("../../Donnees/formula1/driverStandings.csv")
+lapTimes <- read_csv("../../Donnees/formula1/lapTimes.csv")
+races <- read_csv("../../Donnees/formula1/races.csv")
+results <- read_csv("../../Donnees/formula1/results.csv")
+```
+
+
+
+
+# Nettoyage des données
+```{r warning=FALSE}
+circuits$circuitRef <- gsub("_", " ",circuits$circuitRef) %>% str_to_title()
+
+circuits$location <- as.factor(circuits$location)
+circuits$country <- as.factor(circuits$country)
+circuits$circuitRef <- as.factor(circuits$circuitRef)
+
+constructeurs$name <- as.factor(constructeurs$name)
+
+drivers$nationality <- str_replace_all(drivers$nationality,
+                                       c("American-Italian" = "American",
+                                       "Argentine-Italian" = "Argentine",
+                                       "East German" = "German", "Dutch" = "German"))
+drivers$nationality <- as.factor(drivers$nationality)
+drivers$dob[drivers$driverRef=="chiron"] <- "03/08/1899"
+drivers$dob[drivers$driverRef=="fagioli"] <- "02/07/1898"
+drivers$dob[drivers$driverRef=="dusio" 
+            | drivers$driverRef=="reed"] <- "13/10/1899"
+drivers$dob[drivers$driverRef=="etancelin"] <- "28/12/1896"
+drivers$dob[drivers$driverRef=="brudes"] <- "15/10/1899"
+drivers$dob[drivers$driverRef=="legat"] <- "01/11/1898"
+drivers$dob[drivers$driverRef=="biondetti"] <- "18/08/1898"
+drivers$dob <- as.Date(dmy(drivers$dob))
+
+results[is.na(results$fastestLapSpeed),"fastestLapSpeed"] <- 0
+results[is.na(results$fastestLapTime),"fastestLapTime"] <- 0
+
+```
+
+
+
+##Jointure des bases de données
+```{r}
+formule1 <- full_join(circuits,races, by="circuitId") %>%
+  full_join(results, by="raceId") %>%
+  full_join(drivers,by="driverId") %>%
+  full_join(constructeurs, by="constructorId") %>%
+  select(circuitRef, location, country, lat, lng, date, year,
+         pilot=driverRef, birthday=dob, nationality=nationality.x, 
+         constructor=name,
+         grid, positionOrder, positionText, points=points, laps, 
+         fastestLapTime, fastestLapSpeed
+         ) 
+```
+
+```{r}
+f1 <-filter(formule1,!is.na(pilot))
+
+f1$pilot<- as.factor(str_to_title(f1$pilot))
+
+
+df_status(f1)
+
+#f1%>%filter(is.na(points))
+```
+
+
+
+# Nombre de victoire par pilote
+
+```{r}
+f1 %>% 
+  filter(positionOrder==1) %>% 
+  group_by(pilot, year) %>% 
+  summarise(nb=n()) %>%
+  mutate(nbwin=sum(nb)) %>%
+  filter(nbwin>=20) %>% 
+  arrange(year) %>%
+  ggplot(aes(x = factor(year), y = nb))+
+  geom_histogram(aes(year,fill=pilot),col="black",
+                 size=.2,stat = "identity")+
+  theme_fivethirtyeight()+
+  theme(legend.position = "bottom")+
+  labs(title="Nombre de Victoire Par Saison", 
+       subtitle="Des pilotes ayant eu au moins \n20 victoires dans leur carrière",
+       x = "Année", y = "Nombre Victoire")+
+  scale_x_continuous(breaks = seq(1945, 2020, 5),
+                         limits=c(1945, 2020))+
+  scale_fill_manual(values = c(myColors, mycolors))
+```
+
+
+```{r}
+pilotWins <- f1 %>% 
+      filter(positionOrder==1) %>% 
+      group_by(pilot, circuitRef) %>% 
+      summarise(count=n()) %>%
+      mutate(nbWinsPilot=sum(count)) %>%
+      filter(nbWinsPilot>=20) 
+
+pilotWins %>% 
+  arrange(desc(nbWinsPilot)) %>%
+  distinct(pilot, nbWinsPilot) %>%
+  head(10) %>%
+  kable(booktab = T) %>%
+  kable_styling(position = "center")
+```
+
+
+
+```{r}
+pilotWins %>%
+  ggplot(aes(x=reorder(pilot, nbWinsPilot),y= count)) +
+  geom_bar(aes(fill=circuitRef),stat='identity')+
+  coord_flip()+
+  scale_fill_viridis_d(option = "C")+
+  theme_fivethirtyeight()+
+  theme(legend.position = "none")+
+  labs(title="Nombre de victoire par pilote",
+       y="Nombre de victoire", x="Pilote")
+
+```
+
+
+# Pôle position par pilote
+```{r}
+pole_p <- f1 %>%
+  filter(grid==1) %>%
+  group_by(pilot, circuitRef) %>%
+  summarise(count=n()) %>%
+  mutate(Pole=sum(count)) %>%
+  arrange(desc(Pole)) %>%
+  filter(Pole>=20)
+
+pole_p %>%
+  distinct(pilot, Pole)
+
+```
+
+
+```{r}
+ggplot(pole_p, aes(x=reorder(pilot, Pole), y=count))+
+  geom_bar(aes(fill=circuitRef), stat="identity")+
+  theme_fivethirtyeight()+
+  theme(legend.position = "none",plot.margin = unit(rep(-.5,4), "cm")) +
+  labs(title="Nombre de Pole Position", x="Pilot")+
+  scale_fill_viridis_d()+
+  coord_polar()
+```
+
+
+# Champion du monde
+```{r}
+champion <- f1 %>%
+  group_by(pilot, year) %>%
+  mutate(Nombre_Point= cumsum(points)) %>%
+  arrange(desc(Nombre_Point))  %>%
+  select(pilot, year, Nombre_Point) %>%
+  distinct(pilot, .keep_all = T) %>%
+  group_by(year) %>%
+  slice(1) %>%
+  group_by(pilot) %>%
+  add_count(pilot, sort = T) %>%
+  rename(Nb_Champion=n)
+
+champion
+```
+
+
+```{r}
+champion %>%
+  distinct(pilot, .keep_all = T) %>%
+  ggplot(aes(x=reorder(pilot, Nb_Champion), y=Nb_Champion))+
+      geom_col(fill = mycolors[8])+
+      coord_flip()+
+      theme_minimal()+
+      theme(legend.position = "none")+
+      ggtitle("Champion du monde")
+      #scale_fill_viridis_c(option = "C")
+```
+
+
+#Meilleur temps par circuit
+```{r}
+f1 %>% 
+  group_by(circuitRef) %>% 
+  filter(fastestLapTime>0) %>%
+  arrange(fastestLapTime) %>%
+  distinct(circuitRef, .keep_all = T) %>%
+  slice(1) %>%
+  select(pilot, circuitRef, fastestLapTime, date) %>%
+  arrange(fastestLapTime)
+```
+
+
+#Nombre de victoires par Constructeur
+
+```{r}
+constructorWins <- f1 %>%
+  filter(positionOrder==1) %>%
+  group_by(constructor, circuitRef) %>%
+  summarise(count = n()) %>%
+  mutate(nbWinsConst = sum(count)) %>%
+  filter(nbWinsConst>10)
+
+constructorWins %>%
+  arrange(desc(nbWinsConst)) %>%
+  distinct(constructor, nbWinsConst) %>%
+  head(10) %>%
+  kable(booktab = T) %>%
+  kable_styling(position = "center")
+```
+
+
+
+```{r}
+constructorWins %>%
+  ggplot(aes(x=reorder(constructor, nbWinsConst),y= count)) +
+  geom_bar(aes(fill=circuitRef),stat='identity')+
+  coord_flip()+
+  theme_fivethirtyeight()+
+  theme(legend.position = "none")+
+  scale_fill_viridis_d(option = "C")+
+  labs(title="Nombre de victoire par Constructeur",
+       y="Nombre de victoire", x="Constructeur")
+```
+
+```{r}
+p <- f1%>%
+  filter(positionOrder==1) %>%
+  group_by(constructor, pilot) %>%
+  summarise(count=n()) %>%
+  arrange(desc(count))%>%
+  head(20)
+
+```
+
+
+```{r}
+set.seed(18)
+par(mar=rep(1,4))
+chordDiagram(p,annotationTrack = "grid",preAllocateTracks = 1)
+circos.track(track.index = 1, panel.fun = function(x, y)  {
+    xlim = get.cell.meta.data("xlim")
+    ylim = get.cell.meta.data("ylim")
+    sector.name = get.cell.meta.data("sector.index")
+    circos.text(
+      mean(xlim), 
+      ylim[1], 
+      sector.name, 
+      facing = "clockwise", 
+      niceFacing = TRUE, 
+      adj = c(0, .5), 
+      cex=.8)
+
+}, bg.border = NA)
+
+```
+
+# Pilotes par nationalité
+
+```{r}
+f1 %>% distinct(pilot, nationality) %>%
+  group_by(nationality) %>%
+  count()%>%
+  filter(n>=1)%>%
+  ggplot(aes(x=reorder(nationality, n),y=n)) +
+  geom_bar(aes(col= nationality), stat = "identity") +
+  #scale_color_viridis_d()
+  theme(legend.position = "none")+
+  coord_flip()
+
+```
+
+
+# Circuits
+```{r}
+f1 %>% 
+  distinct(circuitRef, date) %>%
+  group_by(circuitRef) %>%
+  count() %>% 
+  filter(n>5)%>%
+  ggplot(aes(x=reorder(circuitRef, n),y=n)) +
+  geom_bar(aes(fill= circuitRef), stat = "identity") +
+  scale_fill_viridis_d()+
+  theme(legend.position = "none")+
+  coord_flip()
+```
+
+##Nombre d'abandons par pilote
+
+```{r}
+f1 %>% 
+  distinct(date, pilot, .keep_all = T) %>%
+  filter(positionText=="R") %>%
+  group_by(pilot) %>%
+  summarise(ab = n()) %>%
+  arrange(desc(ab))%>%
+  head((30))
+
+```
+
+
+
+# Saisons historiques
+
+```{r}
+saisons_historiques <- c(1957, 1964, 1965, 1970, 1976, 
+                         1984, 1987, 1989, 2008, 2012, 2016)
+
+pilot_year <- f1%>%
+  filter(year==1989)
+
+top2 <- pilot_year %>%
+  group_by(pilot)%>%
+  mutate(pointsCumule=cumsum(points))%>%
+  arrange(desc(pointsCumule))%>%
+  distinct(pilot)%>%
+  head(2)
+
+pilot_year%>%group_by(pilot)%>%
+  select(date, pilot, points)%>%
+  arrange(date)%>%
+  mutate(pointsCumule=cumsum(points))%>%
+  filter(pilot %in% top2$pilot)%>%
+  ggplot(aes(x=date, y=pointsCumule, col = pilot))+
+  geom_line(size=1.5)+
+  geom_point(size=2, col="black",alpha=.5)+
+  theme_fivethirtyeight()+
+  theme(legend.position = "bottom")+
+  labs(title=paste("Saison", pilot_year$year, sep=""),
+       x = "Mois", y = "Points Cumulés", 
+       subtitle="Concurrents au titre")
+```
+
+#Les pilotes de 2017
+```{r}
+pilot_f1_2017 <- f1  %>%
+  filter(year==2017) 
+```
+
+```{r}
+nomsTop5 <- pilot_f1_2017%>%group_by(pilot)%>%
+  select(date, pilot, points)%>%
+  mutate(pointsCumule=cumsum(points))%>%
+  arrange(desc(pointsCumule))%>%
+  distinct(pilot)%>%
+  head(5)
+
+pilot_f1_2017%>%group_by(pilot)%>%
+  select(date, pilot, points)%>%
+  arrange(date)%>%
+  mutate(pointsCumule=cumsum(points))%>%
+  filter(pilot %in% nomsTop5$pilot)%>%
+  ggplot(aes(x=date, y=pointsCumule, col=pilot))+
+  geom_line(size=1.5)+
+  geom_point(size=2, col="black",alpha=.5)+
+  theme(legend.position = "bottom")+
+  labs(title="Saison 2017", subtitle="Top 5 des pilotes")
+```
+
+# Comparaison des équipiers
+```{r}
+equipiers <- f1 %>%
+  filter(year==2016) %>%
+  group_by(pilot) %>%
+  mutate(Points_Cumules=cumsum(points), 
+         Q3=sum(grid<=10), 
+         Podiums=cumsum(positionOrder<=3)) %>%
+  arrange(desc(Points_Cumules)) %>%
+  slice(1) %>%
+  select(pilot, constructor, Points_Cumules, Q3, Podiums) %>%
+  arrange(constructor)
+
+
+ggplot(equipiers) +
+  geom_col(aes(x=pilot, y=Points_Cumules, fill="red"))+
+  geom_col(aes(x=pilot, y=Q3, fill="green"))+
+  geom_col(aes(x=pilot, y=Podiums))+
+  facet_wrap(~constructor, scales = "free_y", ncol = 3)+
+  theme(legend.position = "bottom")+
+  scale_fill_discrete(labels=c("Qualifié en Q3","Points Cumulés","Podiums"))+
+  #guides(fill = FALSE)+
+  coord_flip()
+```
+
+
+
+#Carte des circuits de F1
+```{r}
+f1 %>%
+  group_by(circuitRef, location, country) %>%
+  distinct(year,circuitRef, .keep_all =T) %>%
+  summarise(nb=n()) %>%
+  arrange(desc(nb))
+```
+
+
+```{r}
+circuit_year <- f1 %>%
+  filter(year==2017) %>%
+  arrange(date) %>%
+  distinct(circuitRef, .keep_all = T) 
+```
+
+
+```{r}
+highchart() %>%
+hc_add_series_map(worldgeojson, circuit_year, value = "year", joinBy = c('name','country'))  %>% 
+    hc_colors(c("darkorange", "darkgray")) %>% 
+    hc_colorAxis(stops = color_stops()) %>% 
+    hc_title(text = "Carte des Grands Prix") %>% 
+    hc_subtitle(text = "Par Année")
+```
+
+
+```{r}
+ggplot() +   
+  borders("world",colour="gray50", fill="gray50") +
+  geom_point(data=f1, 
+             aes(x=lng,y=lat, group=country, 
+                 col=location, size=2))+
+  theme_nothing()+
+  scale_color_viridis_d()+
+  theme(legend.position = "none")
+```
+
+
+
+

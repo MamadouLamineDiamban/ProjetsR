@@ -1,0 +1,274 @@
+---
+title: "Web Scraping"
+author: "DIAMBAN Mamadou Lamine"
+date: "09 Janvier 2019"
+output:
+  html_document:
+    df_print: paged
+---
+
+```{r message=FALSE, warning=FALSE}
+library(rvest)
+library(tidyverse)
+library(kableExtra)
+library(formattable)
+```
+
+Dans cette partie nous allons extraire les données du site web `Allociné`. Pour cela, nous nous intéressons plus particulièrement aux films les mieux notés par les membres Allociné.    
+Nous allons ainsi récupéré pour chaque film:     
+  - le titre   
+  - la durée    
+  - le genre   
+  - le réalisateur    
+  - les acteurs   
+  - la note moyenne atribuée par la presse    
+  - la note moyenne attribuée par les spectateurs    
+  - le synopsis
+  
+
+### Chargement de la première page
+
+```{r}
+pageweb <- read_html('http://www.allocine.fr/film/meilleurs/')
+```
+
+
+### Nom du film
+```{r}
+nom <- pageweb %>% 
+  html_nodes('.meta-title-link') %>% 
+  html_text()
+
+nom %>%
+  kable("html", escape = FALSE,
+        caption = "Nom du film") %>%
+  kable_styling(font_size = 11, full_width = FALSE,
+                bootstrap_options = 
+                  c("striped", "condensed", "bordered"))
+```
+
+### Duree
+```{r}
+duree <- pageweb %>% 
+  html_nodes('.meta-body-info') %>% 
+  html_text() 
+
+duree
+```
+
+```{r}
+duree <- gsub("\n","", duree) %>% 
+  str_trim() %>% 
+  str_sub(1,5)
+
+duree %>%
+  kable("html", escape = FALSE,
+        caption = "Durée") %>%
+  kable_styling(font_size = 11, full_width = FALSE,
+                bootstrap_options = 
+                  c("striped", "condensed", "bordered"))
+```
+
+Nous transformons la variable `durée` en `numeric`. Celle-ci sera convertit en `minute` 
+```{r}
+duree <- as.numeric(str_sub(duree,1,1)) * 60 + 
+  as.numeric(str_sub(duree, 4,5))
+
+duree %>%
+  kable("html", escape = FALSE,
+        caption = "Durée") %>%
+  kable_styling(font_size = 11, full_width = FALSE,
+                bootstrap_options = 
+                  c("striped", "condensed", "bordered"))
+```
+
+
+### Genre
+
+La class `.xXx` est une class utilisée pour faire référence aux genres des films mais aussi à d'autres éléments qui n'entrent pas dans cet étude. Pour minimiser le nombre d'éléments, on précise que les genres des films ont comme parent la class `.meta-body-info`
+```{r message=FALSE, warning=FALSE}
+genr <- pageweb %>% 
+  html_nodes('.meta-body-info, .xXx') %>% 
+  html_text()
+
+genr
+
+```
+
+
+```{r}
+genrs <- gsub("\n","", genr) %>% 
+  str_trim() %>% 
+  str_split("/", simplify = TRUE)
+
+genrs %>%
+  kable("html", escape = FALSE,
+        caption = "Genre") %>%
+  kable_styling(font_size = 11, full_width = FALSE,
+                bootstrap_options = 
+                  c("striped", "condensed", "bordered"))
+
+```
+
+
+```{r warning=FALSE}
+genres <- genrs[,2] %>% 
+  str_trim()
+
+dfgenres <-  as.data.frame(x=genres) %>% 
+  separate(genres,c("genre","genre1"))
+  
+
+genre <- dfgenres[,1] %>% 
+  as.factor()
+
+genre %>%
+  kable("html", escape = FALSE, 
+        caption = "Genre") %>%
+  kable_styling(font_size = 11, full_width = FALSE,
+                bootstrap_options = 
+                  c("striped", "condensed", "bordered"))
+
+```
+
+
+
+## Realisateur
+```{r}
+realisateur <- pageweb %>% 
+  html_nodes('.blue-link') %>% 
+  html_text() %>% 
+  as.factor() 
+
+# On enlève cette ligne du fait qu'il y'ait déjà un autre réalisateur sur ce film
+realisateur <- realisateur[-which(realisateur=="Lee Unkrich")]
+
+realisateur %>%
+  kable("html", escape = FALSE,
+        caption = "Réalisateur") %>%
+  kable_styling(font_size = 11, full_width = FALSE,
+                bootstrap_options = 
+                  c("striped", "condensed", "bordered"))
+```
+
+
+
+## Acteurs
+```{r}
+actors <- pageweb %>% 
+  html_nodes('.meta-body-actor') %>% 
+  html_text() %>% 
+  as.factor()
+
+actors <- gsub("\n","", actors) %>% 
+  str_trim() %>% 
+  str_split("/", simplify = TRUE)
+
+actors %>%
+  kable("html", escape = FALSE,
+        caption = "Actors") %>%
+  kable_styling(font_size = 11, full_width = FALSE,
+                bootstrap_options = 
+                  c("striped", "condensed", "bordered"))
+
+```
+
+```{r}
+Acteurs <- gsub("Avec","", actors) %>% 
+  str_trim() %>% 
+  str_split(",", simplify = TRUE)
+colnames(Acteurs) <- c("Acteur 1", "Acteur 2","Acteur 3")
+
+Acteurs %>% 
+  kable("html", escape = FALSE,
+        caption = "Acteurs") %>%
+  kable_styling(font_size = 11, full_width = FALSE,
+                bootstrap_options = 
+                  c("striped", "condensed", "bordered"))
+```
+
+
+### Synopsis
+```{r}
+synopsis <- pageweb %>% 
+  html_nodes('.content-txt') %>% 
+  html_text()
+
+head(synopsis)
+```
+
+```{r}
+synopsis <- gsub("\n","", synopsis) %>% 
+  str_trim()
+
+head(synopsis) %>%
+  kable("html", escape = FALSE,
+        caption = "Synopsis") %>%
+  kable_styling(font_size = 11, full_width = FALSE,
+                bootstrap_options = 
+                  c("striped", "condensed", "bordered"))
+```
+
+
+### Note 
+```{r}
+notes <- pageweb %>% 
+  html_nodes('.stareval-note') %>% 
+  html_text()
+
+notes
+```
+
+On sépare les notes en deux catégories `notes des presses` et `notes des spectateurs`.   
+
+Les lignes impaires sont les notes de la presse et les lignes paires celles des spectateurs
+```{r}
+notes <- notes %>% 
+  str_replace_all(",",".") %>% 
+  as.numeric() 
+
+notes <- notes[which(!is.na(notes))]
+
+note_presse <- notes[seq(1, length(notes), by = 2)]
+
+note_presse %>%
+  kable("html", escape = FALSE,
+        caption = "Notes presse") %>%
+  kable_styling(bootstrap_options = 
+                  c("striped", "condensed", "bordered"))
+```
+
+
+```{r}
+note_spectateurs <- notes[seq(2, length(notes), by = 2)]
+
+note_spectateurs %>%
+  kable("html", escape = FALSE,
+        caption = "Notes spectateurs") %>%
+  kable_styling(font_size = 11, full_width = FALSE,
+                bootstrap_options = 
+                  c("striped", "condensed", "bordered"))
+```
+
+
+### Création de notre data frame
+
+
+```{r}
+meilleurs_films <- bind_cols(Nom = nom, Duree = duree, Genre = genre,
+                    Realisateur = realisateur, 
+                    Acteurs = as.data.frame(Acteurs), Notes_presse = note_presse, 
+                    Notes_spectateurs = note_spectateurs)
+
+meilleurs_films %>%
+  mutate(Notes_presse = color_bar("lightblue")(Notes_presse)) %>%
+  mutate(Notes_spectateurs = color_bar("lightpink")(Notes_spectateurs)) %>%
+  kable("html", escape = FALSE, 
+        caption = "Entête des données") %>%
+  kable_styling(font_size = 11,
+                bootstrap_options = 
+                  c("striped", "condensed", "bordered"))
+```
+
+Dans cette phase initiale, on a extrait que la premère page du site. L'idéal serait d'en extraire plus (voir toutes les pages) et de faire une fonction qui permettrait d'automatiser au maximum cette tâche.
+

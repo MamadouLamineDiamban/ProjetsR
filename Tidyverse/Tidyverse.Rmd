@@ -1,0 +1,96 @@
+---
+title: "Tidyverse"
+author: "DIAMBAN Mamadou Lamine"
+date: "17/06/2018"
+output: pdf_document
+---
+
+\
+```{r}
+rm(list=ls())
+library(knitr)
+library(kableExtra)
+```
+
+
+**dplyr**, qui fait partie de la suite de packages tidyverse (qui comprend ggplot2, tidyr,  stringr, lubridate et tellement d'autres) qui fait grand bruit en ce moment dans l'univ-R.
+
+dplyr vise à simplifier la manipulation de tables de données à travers l'usage de cinq "verbes" (ou fonctions):
+
+- **select**, qui permet de sélectionner des variables (colonnes) du tableau de données
+- **filter**, qui permet de filtrer les individus (lignes) du tableau de données
+- **arrange**, qui permet de réarranger le tableau de données selon l'ordre d'une ou plusieurs variables
+- **mutate**, qui permet de créer et ajouter de nouvelles variables (colonnes) au jeu de données
+- **summarise** qui permet de résumer plusieurs valeurs en une seule.\  
+
+Chargement des données
+```{r}
+wcp <- read.csv("../../Donnees/wc2018-players.csv", sep = ",", header = T)
+head(wcp)
+```
+
+```{r echo=FALSE}
+##kable(head(wcp), "latex", booktabs = T)
+```
+
+```{r}
+dim(wcp)    # Les dimensions de
+```
+```{r}
+# Changer le nom des colonnes pour faciliter la manipilation
+names(wcp) <- c("team","number","pos","name","birthDate","shirtName","club","height","weight")
+head(wcp)
+```
+\
+Chargement du package **dplyr**
+```{r}
+library(dplyr)
+```
+
+# Sélectionner certaines variables
+```{r}
+sel <- select(wcp,team,name,club)
+head(sel)
+```
+
+Il est possible d'indiquer les variables qu'on voudrait écarter
+```{r}
+sel <- select(wcp,-number,-pos,-birthDate,-shirtName,-height,-weight)
+head(sel)
+```
+On peut également (lorsque certains noms de variables sont génériques, par exemple "variable1","variable2","variable3","temperature_1930","temperature_1950, etc.) sélectionner l'ensemble des variables qui nous intéressent par des fonctions auxiliaires:
+
+- **starts_with** pour trouver les variables qui commencent par une certaine chaîne de caractères
+- **ends_with** pour trouver les variables qui terminent par une certaine chaîne de caractères
+- **contains** pour trouver les variables qui contiennent par une certaine chaîne de caractères
+- **matches** pour trouver les variables qui correspondent à une expression régulière
+- **num_range** pour trouver des variables numérotées, dans une certaine gamme de valeurs
+- **one_of** pour passer un vecteur de noms de variables
+```{r}
+sel <- select(wcp,contains("name"))
+head(sel)
+```
+
+# Filtrer les données
+```{r}
+(fil <- select(wcp, team:name) %>%
+   filter(team == "France", pos == "DF"))
+```
+\
+\
+```{r}
+(fil <- filter(wcp, team == "France", height >= 190 | weight >= 90))
+```
+
+# Arranger un tableau
+```{r}
+head(arrange(wcp,height))
+
+```
+\
+\
+```{r}
+head(select(wcp,team:birthDate) %>%
+       arrange(desc(birthDate)))
+```
+

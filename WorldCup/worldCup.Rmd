@@ -1,0 +1,437 @@
+---
+title: "World Cup 2018"
+author: "DIAMBAN Mamadou Lamine"
+date: "29/06/2018"
+output:
+  pdf_document:
+    toc: yes
+  html_document:
+    df_print: paged
+    toc: yes
+---
+
+\  
+\  
+
+
+
+Pour m'améliorer sur les chapitres précédentes et plus particulièrement sur la library tidyverse, je mets en place ce mini projet qui n'a aucune revendication sur la maitrise et le cheminement d'un projet statistique.\
+Comme le titre l'indique, je vais travailler sur les données des joueurs du mondial de football 2018, histoire de mêler l'utile à l'agréable.\
+Les données sont téléchargeables sur **[kaggle](https://www.kaggle.com/abecklas/fifa-world-cup)**. \ 
+
+Comme d'accoutummée, on va commencer par charger les libray nécessaires à l'étude.
+```{r message=FALSE,warning=FALSE}
+library(tidyverse)
+library(ggthemes)
+library(plotly)
+library(kableExtra)       
+library(knitr)
+library(lubridate)        
+library(gridExtra)        
+library(reshape2)
+```
+
+
+```{r echo=FALSE, message=FALSE}
+library(colorspace)
+myColors <- c("#E570F0","#1EB1F3","#1DBE7F",
+              "#C2D6ED","#009E73","#0072B2","#CC79A7")
+
+mycolors <- c(rainbow_hcl(5, start = 270, end = 150),
+              rainbow_hcl(5, start = 90, end = -30))
+```
+
+## Préparation des données
+```{r}
+wc <- read.csv("../../Donnees//wc2018-players.csv", header = T)
+
+head(wc) %>%  # voir le début des données
+  kable(booktab = T) %>%
+  kable_styling(font_size = 10)
+
+glimpse(wc)    # montre la structure des données
+```
+
+
+Nous remarquons qu'il y'a plusieurs variables qui sont mises automatiquement en `factor` et qui nous seront utiles pour les analyses à venir. On va commencer par modifier leur nom pour simplifier leur manipulation puis leur affecter le type nécessaire.
+```{r}
+# changement des noms des colonnes
+names(wc) <- c("team","number","pos","name",
+                "birthDate","shirtName","club","height","weight")
+
+select(wc, everything(), -number, -shirtName) %>%
+  head()%>%
+  kable(booktab = T)
+```
+\ 
+\ 
+
+```{r warning=FALSE, message=FALSE}
+attach(wc)   # permet de pouvoir manipuler les variables en utilisant juste leur nom
+
+wc$birthDate <- dmy(wc$birthDate) # convertit birthdate en type "Date"
+
+select(wc, everything(), -number, -shirtName) %>%
+  head()%>%
+  kable(booktab = T)
+
+```
+
+## Création d'une nouvelle variable "age"
+On va introduire une variable `age` qui nous permettra de mieux appréhender l'interprétation de la variable `birthDate`
+```{r}
+# On soustrait la date d'ajourd'hui et leur date de naissance
+# Cette opération rend une valeur de type double en nombre de jour
+# D'ou la division par 365.25 qui est le nombre de jours exacte dans une année
+age <- as.numeric((Sys.Date() - wc$birthDate) / 365.25)
+
+# On arrondit à 0 près
+age <- round(age)
+
+# On supprime la variable birthdate et on incorpore à sa place "age"
+wcp <- wc %>%
+  mutate(age) %>%
+  select(team,number,pos,age,name,shirtName,club,height,weight, -birthDate)
+
+select(wcp, everything(), -number, -shirtName) %>%
+  head()%>%
+  kable(booktab = T)
+
+```
+
+
+## Interpretation des variables
+
+```{r}
+summary(select(wcp, pos,shirtName, age,club, height,weight)) %>%
+  kable(booktab =T) %>%
+  kable_styling(font_size = 9)
+```
+\ 
+
+
+On peut noter que le nombre de déffenseurs (248) et de milieu de terrain (232) sélctionnés est plus important que sur les autres postes. On a 3 joeurs qui ont le même nom "RODRIGUEZ". Le plus agé de la compétition a 45 ans et le plus jeune 19 ans avec un age moyen de 28 ans. Les clubs les plus représentés sur ce mondial sont Manchester City (16), Real Madrid (15) et FC Barcelone (14). La taille des joueurs varient entre 1m65 et 2m10 avec une moyenne de 1m82 et le poids minimum est 59kg tandisque le maximum est 99kg. \ \
+
+Nous allons partir sur cette base pour faire quelques statistiques que l'on entend souvent sur les joueurs.\
+Comme dit au début, l'idée est de pratiquer ce que je viens d'apprendre. Pour l'instant tout est plus ou moins basique.
+
+## Représentation graphique
+
+```{r}
+ggplot(wcp,aes(pos,fill=pos))+
+  geom_bar(stat="count")+
+  geom_text(aes(label=..count..),
+            stat="count", position=position_stack(0.96))+
+  ggtitle("Position des joueurs")
+```
+
+
+```{r}
+p <- ggplot(wcp) + 
+  geom_histogram(aes(x = age), 
+                 breaks=seq(min(age), max(age), 1),
+                 col="white",
+                 fill="black", 
+                 alpha=.5) +
+  ggtitle("Age des joueurs")+
+  geom_vline(xintercept = mean(age), size = 1, colour = "#FF3721",
+             linetype = "dashed")
+ggplotly(p)
+
+```
+
+```{r}
+ggplot(wcp) + 
+  geom_bar(aes(x = club)) +
+  ggtitle("Nombre de joeurs representes par club")
+
+```
+
+
+
+
+  On remarque que ce graphique est difficlement interprétable car il y'a plus de 650 club représentés dans ce mondial. \
+L'idée est donc de récupèrer les 10 clubs les plus représentés.
+```{r}
+clubMust <- wcp %>% 
+  group_by(club) %>% 
+  summarise(nombreJoueur=n()) %>% 
+  arrange(desc(nombreJoueur)) %>% 
+  slice(1:10)
+
+clubMust %>%
+  kable(booktab = T) %>%
+  kable_styling(full_width = T)
+
+
+```
+
+On peut aussi utiliser la fonction `table()` pour créer la variable clubMust
+
+```{r warning=FALSE}
+p <- clubMust %>% 
+  ggplot(aes(reorder(club, nombreJoueur ), nombreJoueur))+
+  geom_col(fill = mycolors[9])+
+  theme(legend.position = "none")+
+  labs(title = "Les 10 clubs les plus représentés",
+       x = "Nombre de joueur",
+       y = "Club")+
+  coord_flip()
+
+ggplotly(p)
+```
+
+```{r}
+p <- wcp %>% 
+  ggplot(aes(x=weight, y=height)) +
+  geom_point(aes(size=age,color=pos),alpha=.5) +
+  scale_color_brewer(name='',palette='Set1') + theme_minimal(12) +
+  geom_smooth(method='lm',size=.5, color = 'black', alpha=.25) +
+  facet_wrap(~pos,ncol=1) + theme(strip.text = element_text(size = 14, face="bold")) + 
+  labs(title='Height vs. Weight vs. Age',
+       subtitle='height en cm, weight en Kg')+
+  theme(legend.position = "none")
+ggplotly(p)
+```
+
+## Manipulation des données
+### Les plus jeunes joueurs
+```{r}
+wcp %>%
+  select(name, age, team, club) %>%
+  arrange((age)) %>%                  # On arrange le df par rapport à l'age
+  slice(1:10) %>%                     # On prend les 10 premières lignes
+  kable(booktab = T) %>%              # Données de sortie représentées sous forme de tableau
+  kable_styling(position = "center")  # Tableau centré sur la page
+```
+### Les joeurs les plus agés
+```{r}
+wcp %>%
+  select(name, age, team, club) %>%
+  arrange(desc(age)) %>%
+  slice(1:10) %>%    
+  kable(booktab = T) %>%
+  kable_styling(position = "center")
+```
+
+### Les joueurs de plus grands tailles
+```{r}
+wcp %>%
+  select(team,name, club, height) %>%
+  arrange(desc(height)) %>%
+  slice(1:10) %>%
+  kable(booktab = T) %>%        
+  kable_styling(full_width = T)
+```
+
+
+### Age et Taille moyens des équipes
+```{r}
+wcp %>% group_by(team)%>%
+  select(team,age,height) %>%
+  summarise( age_moyen = round(mean(age),0),
+             taille_moyenne=round(mean(height),0)) %>%
+  arrange(age_moyen, taille_moyenne) %>%
+  kable(booktab =T) %>%
+  kable_styling(full_width = T)
+
+```
+
+```{r}
+sort(table(club), decreasing = T)%>%head(20)%>%
+  kable(booktab = T) %>%
+  kable_styling(full_width = T)
+```
+
+### Position des joueurs par équipe
+```{r}
+table(team, pos) %>%kable(booktab = T) %>%
+  kable_styling(full_width = T)
+```
+
+## Valeur marchande des joueurs
+Je m'intéresse maintenant à la performance des joueurs. Pour cela j'utilise une autre feuille de données qui intègre tous les footballeurs en activités.
+```{r}
+w <- read.csv("../../Donnees/wp2018.csv",header = T)
+
+names(w)    # Toutes les variables présentes dans les données
+```
+
+## Recodage de variables
+Je vais juste choisir les variables dont j'aurai besoin pour la suite de cette étude.
+```{r}
+wp <- select(w, name=Name, rating=Overall, 
+             nationality=Nationality, age=Age, 
+             club=Club, position=Preferred.Positions)
+
+head(wp, 10) %>%
+  kable(booktab = T) %>% 
+  kable_styling(full_width = T)
+
+glimpse(wp)
+```
+
+```{r warning=FALSE, message=FALSE}
+attach(wp) # manipulation plus simple des colonnes
+
+# function pour supprimer les caractères spéciaciales
+removeSpecialChars <- function(x) {
+  gsub("[^a-zA-Z0-9 ]", " ", x)
+}
+
+wp$name <- sapply(wp$name, removeSpecialChars)
+
+# Ne laisse qu'un seul choix pour la position des joueurs. 
+# Exemple: Ronaldo: "ST LW" donnera seulement "ST"
+# Ainsi que T.kroos:"CDM CM" donnera "CDM"
+
+# On soustrait les 3 chractères et s'il y'a un espace, on le supprime
+wp$position <- str_trim(str_sub(wp$position, 1, 3))
+
+wp$position <- str_replace_all(wp$position, 
+                               c("ST"="AV", "RB"="DD",
+                                  "RWB"="DD", "LWB"="DG",
+                                 "CB"="DC", "LB"="DG", 
+                                 "AVGB"="DG","AVDB"="DD",
+                                 "RM"="MD","LM"="MG", 
+                                 "CM"="MC","CAM"="MOC",
+                                 "CF"="AV","RF"="AVD",
+                                 "RW"="AVD", "LW"="AVG",
+                                 "CDM"="MC","LF"="AVG"))
+wp$position <- factor(wp$position, 
+                      levels=c("GK", "DC","DG","DD","MC",
+                               "MG","MD","MOC","AV","AVG","AVD"))
+
+head(wp,10) %>% 
+  kable(booktab=T)
+```
+
+
+
+## Représentation graphique
+Comme sur la partie précédente, nous allons représenter les varaibles retenues
+```{r}
+p <- ggplot(wp)+
+  geom_histogram(aes(age),
+                 col="white",fill="#56B4E9", 
+                 breaks=rep(15:40),
+                 alpha=0.7)
+ggplotly(p)
+```
+\ 
+On remarque que la variable age suit une loi de student et que l'age des joueurs est essentiellement concentré entre 18 et 29 ans.\ 
+```{r message=FALSE}
+p <- ggplot(wp)+
+  geom_histogram(aes(rating), col="white")
+ggplotly(p)
+```
+
+```{r}
+ggplot(wp,aes(position,fill=position))+
+  geom_bar(stat="count")+
+  geom_text(aes(label=..count..),
+            stat="count", 
+            position=position_stack(0.96))+
+  ggtitle("Position des joueurs")+
+  theme(legend.position = "none")
+```
+
+\
+\ 
+
+### Nombre de joueur par pays
+```{r}
+sort(table(nationality), decreasing = T) %>%
+  head(50) %>%
+  kable()
+
+```
+
+### Les 100 meilleurs footballeurs
+
+On va selectionner les 100 meilleurs footbaleurs de 2018 pour étudier leur différents aspects.
+```{r}
+bestplayer <- wp %>% 
+  select(name:position) %>%
+  arrange(desc(rating)) %>%
+  slice(1:100)
+
+head(bestplayer) %>%
+  kable(booktab=T) %>% 
+  kable_styling(position = "center")
+```
+\  
+```{r}
+summary(bestplayer) %>%
+  kable(booktab=T) %>% 
+  kable_styling(font_size = 11)
+```
+
+### Les 100 meilleurs joueurs par PAYS
+
+```{r}
+p <- bestplayer %>% 
+  group_by(nationality) %>% 
+  summarise(nb = n()) %>% 
+  ggplot(aes(x = reorder(nationality, nb),
+           y = nb, fill=nationality))+
+  geom_bar(stat = "identity")+
+  labs(title="Les 100 meilleurs joueurs par pays",
+     x="Pays", y="Nombre de joueurs")+
+  coord_flip()+
+  theme_classic()+
+  theme(legend.position='none')
+ 
+ggplotly(p)
+```
+\ Ce classement est dominé par l'Espagne avec 15 joueurs suivit, en exeaquo, par la France et l'Allemagne avec 11 joueurs puis respectivement par la Belgique (10), le Brasil(9), l'Italy(7) et l'Argentine (5)
+
+### Les 100 meilleurs joueurs par club
+```{r}
+p <- bestplayer %>% 
+  group_by(club) %>% 
+  summarise(nb = n()) %>% 
+  ggplot(aes(x = reorder(club, nb),
+           y = nb, fill=club))+
+  geom_col()+
+  labs(title="Les 100 meilleurs joueurs par club", 
+       x = "Club",
+       y="Nombre de joueurs")+
+  coord_flip()+
+  theme(legend.position='none')
+ggplotly(p)
+```
+
+\ 
+On note une domination des grands clubs hisqtoriques: le Real Madrid (12), le Bayern Munich (9), la Juventus (8) et le FC Barcelone (7).\
+Le premier club français est évidemment le Paris-Saint-Germain (6) suivi de l'AS Monaco (4) et de l'AS Saint-Etienne (1).\
+Bien que dominé par quatre clubs, la répartition des 100 meilleurs footballeurs reste assez homogène sur les quatre championnats majeurs de la FIFA.
+
+
+```{r}
+p <- bestplayer %>% 
+ggplot(aes(reorder(position,age, FUN = median),
+                 age, fill=position))+
+  stat_boxplot(geom="errorbar", width=.2)+
+  geom_boxplot()+ 
+  labs(title="Boxplot de l'âge par rapport au poste",
+     x = "Poste des joueurs", y = "Age")+
+  theme(plot.title = element_text(color="red", 
+                                size=14, face="bold.italic"))+
+  theme_minimal()+
+  theme(legend.position='none')
+ggplotly(p)
+```
+
+```{r}
+p <- ggplot(bestplayer,aes(age,rating, size=rating))+
+  geom_point()+ 
+  geom_smooth(method = lm,color="darkred", fill="blue")+
+  labs(title="Regression des ages par rapport \n au niveau des joueurs")+
+  theme(plot.title = element_text(color="red", size=14, face="bold.italic"))+
+  theme_minimal()+
+  theme(legend.position='none')
+ggplotly(p)
+```
+
+

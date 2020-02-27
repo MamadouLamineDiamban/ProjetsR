@@ -1,0 +1,412 @@
+---
+title: "Black Friday"
+author: "DIAMBAN Mamadou Lamine"
+date: "1/28/2019"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r warning=FALSE, message=FALSE}
+library(tidyverse)
+library(funModeling)
+library(ggthemes)
+library(plotly)
+library(colorspace)
+library(GGally)
+library(ggpubr)
+```
+
+
+```{r}
+mycolors <- c(rainbow_hcl(5, start = 270, end = 150),
+              rainbow_hcl(5, start = 90, end = -30))
+
+myColors <- c("#E570F0","#1EB1F3","#1DBE7F","#C2D6ED",
+              "#009E73","#0072B2","#CC79A7","#999999","#E69F00")
+
+colors <- c("#FB1108","#FD150B","#FA7806","#FBE426","#FCFB8F",
+            "#F3F5E7", "#C7E4EA","#ABD6E6","#9AD2E1")
+
+bar_col <- myColors[9]
+bar_col_2 <- myColors[c(8,9)]
+
+ofreq <- function(n) n / sum(n)
+
+theme_set(theme_minimal())
+
+theme_pie <- theme(panel.grid.major= element_blank(), 
+             panel.grid.minor = element_blank(), 
+             axis.text.x = element_blank(), 
+             axis.text.y = element_blank(),
+             axis.title.y = element_blank(),
+             axis.title.x = element_blank(),
+             legend.position="bottom",
+             legend.text=element_text(size=10),
+             legend.title=element_text(size=10))
+
+options(OutDec=".")
+```
+
+L'ensemble de données présenté ici est un exemple des transactions effectuées dans un magasin de vente au détail. Le magasin souhaite mieux connaître le comportement d'achat du client vis-à-vis de différents produits. Plus précisément, le problème est un problème de régression où nous essayons de prédire la variable dépendante (le montant de l’achat) à l’aide des informations contenues dans les autres variables. Le problème de classification peut également être réglé dans cet ensemble de données puisque plusieurs variables sont catégoriques et que d'autres approches pourraient être «prédire l'âge du consommateur» ou même «prévoir la catégorie de biens achetés». Cet ensemble de données est également particulièrement pratique pour le regroupement et peut-être y trouve-t-il différents groupes de consommateurs.
+
+
+User_ID: Unique identifier of shopper.
+Product_ID: Unique identifier of product. (No key given)
+Gender: Sex of shopper.
+Age: Age of shopper split into bins.
+Occupation: Occupation of shopper. (No key given)
+City_Category: Residence location of shopper. (No key given)
+Stay_In_Current_City_Years: Number of years stay in current city.
+Marital_Status: Marital status of shopper.
+Product_Category_1: Product category of purchase.
+Product_Category_2: Product may belong to other category.
+Product_Category_3: Product may belong to other category.
+Purchase: Purchase amount in dollars.
+
+```{r message=FALSE, warning=FALSE}
+bf <- read_csv("../../Donnees/BlackFriday.csv", col_names = TRUE) %>% glimpse()
+```
+
+```{r}
+attach(bf)
+```
+
+```{r}
+bf %>% 
+  filter(User_ID==1000003)
+```
+
+```{r}
+bf$Marital_Status <- ifelse(Marital_Status == 1, "Married", "UnMarried")
+
+bf$Product_Category_1 <- ifelse(is.na(Product_Category_1), 0, Product_Category_1)
+bf$Product_Category_2 <- ifelse(is.na(Product_Category_2), 0, Product_Category_2)
+bf$Product_Category_3 <- ifelse(is.na(Product_Category_3), 0, Product_Category_3)
+```
+
+
+```{r}
+df_status(bf, print_results = FALSE) %>% 
+  select(variable, type, q_zeros, p_zeros, q_na, p_na)
+```
+
+
+
+```{r}
+summary(bf)
+```
+
+
+```{r}
+nb_consom <- bf %>% 
+  distinct(User_ID) %>% 
+  tally %>% 
+  rename("Nombre de consommateurs" = n)
+
+nb_produit <- bf %>% 
+  distinct(Product_ID) %>% 
+  tally %>% 
+  rename("Nombre de produits proposés" = n)
+
+
+
+bind_cols(nb_consom, nb_produit)
+```
+
+```{r}
+bf %>% 
+  group_by(User_ID) %>% 
+  summarise('Nb achat consommateur' = n())
+```
+
+
+```{r}
+bf %>% 
+  count(Product_ID, sort = TRUE) %>% 
+  mutate("Product ID" = fct_reorder(Product_ID, n)) %>% 
+  head(20) %>% 
+  ggplot(aes(`Product ID`, n))+
+  geom_col(fill = bar_col)+
+  coord_flip()+
+  geom_text(aes(label = n ,hjust = -.07), size = 3)+
+  theme(legend.position = "none")+
+  labs(title = "Les 20 Produits les plus vendus",
+       x = "Produit ID", y = "Quantité du produit vendu")
+```
+
+
+```{r}
+
+p1 <- bf %>% 
+  distinct(User_ID, .keep_all = TRUE) %>% 
+  count(Gender, sort = TRUE) %>% 
+  mutate(Pourcentage = scales::percent(ofreq(n))) %>% 
+  ggplot(aes(x = "", y= n, fill = Gender), position = "fill") + 
+  geom_bar(width = 1, stat = "identity") +
+  coord_polar("y") +
+  theme_pie+
+  scale_fill_manual(values = bar_col_2) +
+  geom_text(aes(x = 1.2,  y = n,label = Pourcentage ),
+            color = "white", size = 4,
+            position=position_stack(vjust = 0.5)
+    )+
+  ggtitle("Genre")
+
+p2 <- bf %>% 
+  distinct(User_ID, .keep_all = TRUE) %>% 
+  count(Marital_Status, sort = TRUE) %>%  
+  mutate(Pourcentage = scales::percent(ofreq(n))) %>% 
+  ggplot(aes(x = "", y= n, fill = Marital_Status), position = "fill") + 
+  geom_bar(width = 1, stat = "identity") +
+  coord_polar("y") +
+  theme_pie +
+  scale_fill_manual(values = bar_col_2) +
+  geom_text(aes(x = 1.2,  y = n,label = Pourcentage ),
+            color = "white", size = 4,
+            position=position_stack(vjust = 0.5)
+    )+
+  ggtitle("Marital Status")
+
+ggarrange(p1, p2)
+
+```
+
+
+
+
+
+```{r fig.height=3}
+p1 <- bf %>% 
+  distinct(User_ID, .keep_all = TRUE) %>% 
+  count(Age, sort = TRUE) %>% 
+  mutate(Age = fct_reorder(Age, n)) %>% 
+  ggplot(aes(Age, ofreq(n))) +
+  geom_col(fill = bar_col)+
+  geom_text(aes(label = scales::percent(ofreq(n)),vjust = 1), size = 3)+
+  scale_y_continuous(labels = scales::percent_format()) +
+  ylab("Fréquence")
+
+p2 <- bf %>% 
+  distinct(User_ID, .keep_all = TRUE) %>% 
+  count(Stay_In_Current_City_Years, sort = TRUE) %>% 
+  mutate(value = fct_reorder(Stay_In_Current_City_Years, n)) %>% 
+  ggplot(aes(value,ofreq(n)))+
+  geom_col(fill = bar_col) +
+  geom_text(aes(label = scales::percent(ofreq(n)), vjust = 1), size = 3)+
+  scale_y_continuous(labels = scales::percent_format()) +
+  labs(
+    x = "Stay In Current City Years",
+    y = "Fréquence"
+  )
+
+
+ggarrange(p1, p2, ncol = 2)
+```
+
+
+
+
+```{r}
+bf %>% 
+  distinct(User_ID, .keep_all = TRUE) %>% 
+  count(Gender, Age, sort = TRUE) %>% 
+  ggplot(aes(Gender, ofreq(n), fill = Age)) +
+  geom_col(position = "dodge") +
+  geom_text(
+    aes(label = scales::percent(ofreq(n))),
+    position = position_dodge(width = 0.9),
+    vjust = -0.3, size = 3
+    ) +
+  #facet_wrap(~Age, ncol = 7)+
+  ggtitle("Age / Genre")+
+  scale_fill_viridis_d(option = "C") +
+  scale_y_continuous(labels = scales::percent_format())+
+  theme_fivethirtyeight()+
+  theme(legend.position = "bottom")
+  
+```
+
+
+```{r}
+bf %>% 
+  distinct(User_ID, .keep_all = TRUE) %>% 
+  count(Gender, Stay_In_Current_City_Years, sort = TRUE) %>% 
+  #mutate(Gender = fct_reorder(Gender, n)) %>% 
+  ggplot(aes(Gender, ofreq(n), fill = Stay_In_Current_City_Years))+
+  geom_col(position = "dodge") +
+  geom_text(
+    aes(label = scales::percent(ofreq(n)),vjust = -0.4),
+    position = position_dodge(width = 0.9),
+    size = 3
+    ) +
+  scale_y_continuous(labels = scales::percent_format())+
+  scale_fill_viridis_d(option = "C") +
+  labs(fill = "Stay In Courrent City Years", 
+       title = "Stay In Courrent City Years / Genre") +
+  theme_fivethirtyeight()+
+  theme(legend.position = "bottom")
+```
+
+
+
+
+```{r}
+bf %>% 
+  distinct(User_ID, .keep_all = TRUE) %>% 
+  count(City_Category, Age, sort = TRUE) %>% 
+  mutate(City_Category = fct_reorder(City_Category, n)) %>% 
+  ggplot(aes(City_Category, ofreq(n), fill = Age))+
+  geom_col(position = position_dodge())+
+  geom_text(aes(label = scales::percent(ofreq(n)),vjust = -0.6),
+            position = position_dodge(width = 0.9),
+            size = 2.5)+
+  scale_y_continuous(labels = scales::percent_format())+
+  scale_fill_viridis_d(option = "C")+
+  ggtitle("Age / Catégorie de Ville")+
+  theme_fivethirtyeight()+
+  theme(legend.position = "bottom")
+```
+
+
+```{r}
+bf %>% 
+  distinct(User_ID, .keep_all = TRUE) %>% 
+  count(City_Category, Gender) %>% 
+  ggplot(aes(City_Category, ofreq(n), fill = Gender))+
+  geom_col(position = position_dodge())+
+  geom_text(aes(label = scales::percent(ofreq(n)), vjust = -.3),
+            position = position_dodge(width = .9),
+            size = 3.5)+
+  scale_y_continuous(labels = scales::percent_format())+
+  scale_fill_manual(values = bar_col_2)+
+  ggtitle("Genre / Catégorie de Ville")+
+  theme_fivethirtyeight()+
+  theme(legend.position = "bottom")
+```
+
+
+```{r}
+bf %>% 
+  distinct(User_ID, .keep_all = TRUE) %>% 
+  count(Marital_Status, City_Category, sort = TRUE) %>% 
+  ggplot(aes(City_Category, ofreq(n), fill = Marital_Status))+
+  geom_col(position = position_dodge())+
+  geom_text(aes(label = scales::percent(ofreq(n)), vjust = -.3),
+            position = position_dodge(width = .9),
+            size = 3.5, fontface = "bold")+
+  scale_y_continuous(labels = scales::percent_format())+
+  scale_fill_manual(values = bar_col_2)+
+  ggtitle("Marital Status / Catégorie de Ville")+
+  theme_fivethirtyeight()+
+  theme(legend.position = "bottom")
+```
+
+
+
+Achat de chaque consommateur
+```{r}
+achat <- bf %>% 
+  group_by(User_ID, Gender, Age, 
+           Occupation, City_Category, 
+           Stay_In_Current_City_Years, Marital_Status,) %>% 
+  summarise(Prod_Catego_1 = sum(Product_Category_1),
+            Prod_Catego_2 = sum(Product_Category_2),
+            Prod_Catego_3 = sum(Product_Category_3),
+            Total_Achat = sum(Purchase)) %>% 
+  arrange(desc(Total_Achat))
+
+rownames(achat) <- 1:nrow(achat)
+```
+
+
+```{r}
+achat %>% 
+  ggplot(aes(reorder(Age,Total_Achat, FUN = median), Total_Achat, fill = Gender))+
+  geom_boxplot() +
+  facet_wrap(~Marital_Status, scales = "free_y")+
+  scale_fill_manual(values = bar_col_2)+
+  scale_y_continuous(labels = scales::dollar_format())+
+  theme(legend.position = "bottom")+
+  labs(title = "Age ~ Genre / Total Achat", 
+       subtitle = "Par Status Marital",
+       x = "Age", y = "Total Achat")
+```
+
+
+```{r}
+achat %>% 
+  ggplot(aes(reorder(Age,Total_Achat, FUN = median), Total_Achat, fill = Gender))+
+  geom_boxplot() +
+  facet_wrap(~City_Category, scales = "free_y", ncol=2)+
+  theme(legend.position = "bottom")+
+  scale_fill_manual(values = bar_col_2)+
+  scale_y_continuous(labels = scales::dollar_format())+
+  labs(title = "Age ~ Genre / Total Achat", 
+       subtitle = "Par catégorie de Ville",
+       x = "Age", y = "Total Achat")
+```
+
+
+```{r}
+achat %>% 
+  ungroup() %>% 
+  summarise("Somme Catego1" = sum(Prod_Catego_1),
+            "Somme Catego2" = sum(Prod_Catego_2),
+            "Somme Catego3" = sum(Prod_Catego_3),
+            "Somme Achat" = sum(as.numeric(Total_Achat)))
+```
+
+
+```{r eval=FALSE}
+summary(achat[, 8:10])
+```
+
+```{r}
+achat %>% 
+  gather(Prod_Catego_1, Prod_Catego_2, Prod_Catego_3,  
+         key = "Prod Cate", value = Somme) %>% 
+  ggplot(aes(`Prod Cate`, Somme, fill = `Prod Cate`))+
+  geom_boxplot()+
+  theme(legend.position = "bottom")
+```
+
+
+```{r eval=FALSE}
+achat %>% 
+  gather(Prod_Catego_1, Prod_Catego_2, Prod_Catego_3,  
+         key = "Prod Cate", value = Somme) %>% 
+  ggplot(aes(Somme, Total_Achat, colour = `Prod Cate`, size = 15, alpha = .3))+
+  geom_point()+
+  theme(legend.position = "bottom")+
+  labs(title = "Total des Achats / Total des Catégories de Produits",
+       x = "Total des Produits par Catégories",
+       y = "Total Achats consommateur")+
+  scale_y_continuous(labels = scales::dollar_format())+
+  scale_x_continuous(labels = scales::dollar_format())
+```
+
+
+```{r}
+achat %>% 
+  gather(Prod_Catego_1, Prod_Catego_2, Prod_Catego_3,
+         key = "Prod Cat", value = Somme) %>% 
+  ggplot(aes(Somme, Total_Achat, colour = `Prod Cat`, size = Somme, alpha = .5))+
+  geom_point()+
+  theme(legend.position = "none")+
+  facet_wrap(~`Prod Cat`)+
+  scale_y_continuous(labels = scales::dollar_format()) 
+```
+
+
+
+
+
+
+
+   
+
+
+

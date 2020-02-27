@@ -1,0 +1,12 @@
+name: AppDIAMBAN
+title: AppDIAMBAN
+username:
+account: mlamine-diamban
+server: shinyapps.io
+hostUrl: https://api.shinyapps.io/v1
+appId: 627555
+bundleId: 1846319
+url: https://mlamine-diamban.shinyapps.io/AppDIAMBAN/
+when: 1548870477.29256
+asMultiple: FALSE
+asStatic: FALSE

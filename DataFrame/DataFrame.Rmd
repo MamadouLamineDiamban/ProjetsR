@@ -1,0 +1,254 @@
+---
+title: "DataFrame"
+author: "DIAMBAN Mamadou Lamine"
+date: "13/06/2018"
+output: 
+  pdf_document:
+    toc: yes
+---
+\newpage
+
+Comme toujours, on commence par les bonnes habitudes:
+```{r}
+rm(list = ls())  # efface la liste des objets en mémoire
+library(knitr)
+library(kableExtra)
+library(printr)
+```
+
+
+Un data frame est un tableau à deux dimensions. c’est aussi une combinaison de vecteurs de même longueur. C’est la structure de donnée la plus commune étant donnée l’hétérogénéité des données(les colonnes composant un data frame peuvent être de type différent) qu’elle permet de manipuler.\
+Statistiquement parlant, les lignes d’un data frame représente les individus étudiés ou observations et les colonnes ou de  variables les décrivant.\
+
+# Création d'un data frame
+On peut obtenir des data frames en important des données à partir de data files avec les fonctions **read.table(), read.csv(), read…** Mais nous pouvons également les construire à partir d’autres objets de structure de données comme les vecteurs grâce à la fonction **data.frame()** ou comme les matrices ou certaines listes avec la fonction **as.data.frame()** :
+```{r}
+db <- data.frame(nom = c("Alan","Candice","Ali","Vicky","Zico","Nami","larso"),
+                   age = c(19,20,16,21,22,25,20),
+                   genre = c("M","F","M","F","M","F","F"),
+                   regulier = c(FALSE,TRUE,FALSE,TRUE,FALSE,TRUE,TRUE))
+```
+Pour la mise en forme de l'affichage de la data frame, j'utilise la library **kntre** qui offre plus de souplesse que celle de **printr**
+```{r}
+kable(db, "latex", booktabs = T, 
+      longtable=T, 
+      caption = "Création de ma première data frame") 
+```
+
+Pour scruter en détail la structure d’un data frame, on utilise la fonction **str()**, ensuite nous pouvons observer le type de données de chaque colonne de notre objet. Notons que par défaut, les variables ou vecteur ou en colonne de type chaîne caractères ou character sont formatées comme des variables catégorielles ou **factor**
+```{r}
+str(db)
+```
+
+Si, ce comportement n’est pas souhaité, il est possible d’interdire le formatage systématique de variable chaîne caractères en facteur grâce à l’argument stringsAsFactors = FALSE :
+```{r}
+db <- data.frame(nom = c("Alan","Candice","Ali","Vicky","Zico","Nami","larso"),
+                   age = c(19,20,16,21,22,25,20),
+                 genre = c("M","F","M","F","M","F","F"),
+                 regulier = c(FALSE,TRUE,FALSE,TRUE,FALSE,TRUE,TRUE),
+                 stringsAsFactors = FALSE)
+str(db)
+```
+Ou utiliser le convertisseur **as.character()**
+```{r eval=F}
+db$nom <- as.character(db$nom)
+str(db)
+```
+Obtenir un data frame à partir d'une matrice
+```{r}
+note <- matrix(as.integer(runif(nrow(db)*4,0,20)),ncol = 4,
+                 dimnames = list(NULL,c("math","eng","fr","phy")))
+kable(note, "latex", booktab=T)
+
+df <- as.data.frame(note)
+class(df)
+```
+
+# Les caractéristiques d'un data frame
+```{r eval=FALSE}
+dim(db)         # dimensions du data frame
+nrow(db)        # nombre de lignes
+ncol(db)        # nombre de colonnes
+rownames(db)    # nom des lignes (observations)
+colnames(db)    # nomdes colonnes (des variables)
+# ou encore
+names(db)   
+
+# Changer le nom des lignes par lettres majuscules au lieu des chiffres
+rownames(db) <- LETTERS[1:nrow(db)]
+```
+
+
+```{r echo=FALSE}
+rownames(db) <- LETTERS[1:nrow(db)]
+kable(db,"latex",booktabs=T, row.names = T) %>%
+  kable_styling(position = "center")
+ 
+```
+
+# Extraction d'éléments ou d'un ensmble d'éléments
+```{r eval=FALSE}
+db[1,]            # extraire une ligne en l'occurence la 1ere ligne
+db["A",]          # ou utiliser le nom
+
+db[2:5,]          # extraire un ensemble de lignes contigues
+db[c("B","C","D","E"),] # ou utiliser les noms
+
+db[c(1,3,6),]     # extraire un ensemble de lignes discontinues
+db[c("A","C","F"),] # ou utiliser les noms
+
+db[2]             # extraire une colonne 
+db["age"]         # ou utiliser le nom
+db$age
+
+db[2:4]           # extraire un ensemble de colonnes ou variables contigues
+
+db[c(1,3,4)]      # extraire un ensemble de colonnes ou variables discontinues
+db[c("age","genre","regulier")]
+
+db[c(2,3,6),c(1,2)] # extraire à la fois colonnes et lignes
+```
+Il n’est pas prudent de faire des extractions à l’aveuglette. De la méthode d’extraction utilisée, il en résultera un objet de tel ou tel autre type d’objet. Il faut parfois recourir à l’argument **drop = FALSE** , pour s’assurer que le résultat de l’extraction restera un **data frame**. En effet, **db[,2]** renvoie un vecteur alors que **db[,2,drop = FALSE]**  renvoie un data frame.
+```{r}
+db[,2]
+db[,2,drop=FALSE]
+```
+## Extraction structurée
+```{r}
+options(booktabs=T)
+#Extraire les observations ou individus ayant moins de 20 ans
+subset(db, age < 20)
+db[db$age < 20,]
+# Individus de sexe feminin et plus agées que la moyenne
+subset(db,age > mean(age)& genre == "F")
+# ou
+db[db$age>mean(db$age)& db$genre == "F",]
+```
+
+Enfin, il faut noter qu’il existe des fonctions qui nous permettent d’accéder aux variables ou colonnes d’un data frame comme si ces dernières été des objets ou vecteurs R à part entière. C’est notamment le couple de fonction **attach() …detach(), with() et within()** qui permettent d’opérer ou d’interagir ou même de modifier les variables ou colonnes d’un data frame. A titre exemple :
+```{r}
+attach(db)    # charger la data frame
+age           # accéder à la variable age
+mean(age)     # calculer la myenne de la variable age
+```
+
+# Manipulation de la data frame
+# Ajout de colonnes/ lignes
+Pour ajouter une colonne à un data frame, il suffirait de recourir à l’opérateur dollar **$** suivi du nom de la nouvelle variable à ajouter, ou utiliser le nom de la variable à l’intérieur des crochets **[]** :
+```{r}
+colnames(db)
+# [1] "nom"      "age"      "genre"    "regulier"
+
+# création d'un vecteur aléatoire
+(newColL <- sample(1:100,size = length(rownames(db))))
+
+db$newCol <- newColL   # ajout d'une nouvelle colonne newCol
+
+# ou encore
+# db["newCol"] <- newColL
+```
+
+```{r echo=FALSE}
+kable(db, "latex", 
+      longtable=T, booktabs=T, 
+      caption = "Ajout d'une colonne")
+```
+
+\newpage 
+Il est possible de combiner ou d’augmenter un data frame avec un autre data frame ou d’autres objets compatibles en recourant aux fonctions **cbind() et rbind()** notamment. La première permet de combiner des objets dans le sens des colonnes d’où le préfixe “c” et la deuxième dans le sens des lignes d’où le préfixe “r” (row : ligne en anglais) :
+```{r}
+db <- cbind(db,newColL)
+```
+
+```{r echo=FALSE}
+kable(db, "latex", 
+      longtable=T, booktabs=T, 
+      caption = "Ajout d'une colonne")
+```
+
+```{r}
+newRow <- c("Lamine", 27,"M",TRUE, 73,23)
+db <- rbind(db, newRow)
+```
+
+```{r echo=FALSE}
+kable(db, "latex", 
+      longtable=T, booktabs=T, 
+      caption = "Ajout d'une nouvelle ligne")
+```
+\newpage
+# Supression colonnes/lignes
+```{r}
+db$newColL <- NULL
+```
+```{r eval=FALSE}
+# ou
+db[,"newColL"] <- NULL
+# ou
+db[["newColL"]] <- NULL
+# ou
+db[,6] <- NULL
+# ou
+db <- db[-c("newColL")]
+```
+
+```{r echo=FALSE}
+kable(db, "latex", 
+      longtable=T, booktabs=T, 
+      caption = "Supression de la colonne newColL")
+```
+
+```{r}
+#### suppression de lignes
+db <- db[-8,]
+# plus d'une ligne
+# db <- db[c(-1,-3,-2),]
+```
+
+```{r echo=FALSE}
+kable(db, "latex", 
+      longtable=T, booktabs=T, 
+      caption = "Supression de la ligne newRow")
+```
+\newpage
+# Fusionner des data frame avec la onction **merge()**
+```{r}
+d <- data.frame(ID = paste("AP",1:5,sep =""),
+                Poids = round(rnorm(5,60,1.5),0))
+f <- data.frame(ID = c("AP2","AP1","AP3","AP5"),
+                Taille = round(rnorm(4,1.6,0.05),2))
+df <- merge(d,f)
+```
+
+```{r echo=FALSE}
+kable(df, "latex", 
+      longtable=T, booktabs=T, 
+      caption = "Fusion de deux data frame avec merge()")
+```
+
+Imaginons maintenant que nous avons que les colonnes à fusionner portent des noms différents, nous pouvons toujours réaliser la fusion en recourant aux arguments  **by , by.x  et by.y** :
+```{r}
+d <- data.frame(ID = paste("AP",1:5,sep =""),Poids = round(rnorm(5,60,1.5),0))
+```
+```{r echo=FALSE}
+kable(d, "latex", 
+      longtable=T, booktabs=T)
+```
+
+```{r}
+fprime <- data.frame(code = c("AP2","AP1","AP3","AP5","AP6","AP7","AP0"),
+                    Taille = round(rnorm(7,1.6,0.05),2))
+```
+```{r echo=FALSE}
+kable(fprime, "latex", 
+      longtable=T, booktabs=T)
+```
+
+```{r}
+dfprime <- merge(d,fprime, by.x = "ID", by.y = "code")
+```
+```{r echo=FALSE}
+kable(dfprime, "latex", 
+      longtable=T, booktabs=T)
+```
+
