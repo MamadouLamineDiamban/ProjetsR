@@ -1,0 +1,222 @@
+---
+title: "WebScraping2"
+output: 
+  html_document: 
+    df_print: tibble
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+```{r packages}
+if (!require(pacman)) {
+  install.packages("pacman")
+  require(pacman)
+}
+
+p_load(rvest, xml2, tidyverse, lubridate, DT, pander, furrr)
+```
+
+
+# Température quotidienne
+```{r fonctions, cache=TRUE}
+nbr_jour_mois <- function(mois, annee) {
+  if (mois == "janvier" || mois == "mars" || mois == "octobre" || mois == "decembre") {
+    jour <- 31
+  }
+  else if (mois == "fevrier") {
+    jour <- ifelse(leap_year(annee), 29, 28)
+  }
+  else if (mois == "avril" || mois == "novembre") {
+    jour <- 30
+  }
+  return(jour)
+}
+
+accent <- function(text) {
+  text <- gsub("['`^~\"]", " ", text)
+  text <- iconv(text, to = "ASCII//TRANSLIT//IGNORE")
+  text <- gsub("['`^~\"]", "", text)
+  return(text)
+}
+
+mois_select <- function(x) {
+  if (mois_actuel > 1 && mois_actuel < 4) {
+    mois <- mois[1:which(mois == accent(month(mois_actuel - 1, label = TRUE, abbr = FALSE)))]
+  }
+  else if (mois_actuel > 4 && mois_actuel < 11) {
+    mois <- c("janvier", "fevrier", "mars", "avril")
+  }
+  else if (mois_actuel > 10) {
+    mois <- mois[1:which(mois == accent(month(mois_actuel - 1, label = TRUE, abbr = FALSE)))]
+  }
+  return(mois)
+}
+
+sleep <- function() {
+    sleep_interval <- c(5, 5.1)
+    sleep_duration <- runif(1, sleep_interval[1], sleep_interval[2])
+    return(Sys.sleep(sleep_duration))
+
+}
+```
+
+
+
+```{r}
+mois <- c("janvier", "fevrier", "mars", "avril", "octobre", "novembre", "decembre")
+#mois <- c("fevrier", "mars")
+annee_actuelle <- year(today())
+mois_actuel <- month(today())
+annee <- 2009:annee_actuelle
+```
+
+
+```{r meteo_heure, cache=TRUE}
+#future::plan(multiprocess)
+#total <- length(annee)
+#pb <- progress::progress_bar$new(format = "[:bar] :current/:total (:percent)", total = total)
+#pb <- progress_bar$new(
+#  format = "  downloading :what [:bar] :percent eta: :eta",
+#  clear = FALSE, total = 200, width = 60)
+
+#tictoc::tic()
+meteo_heure <- map_dfr(annee, function(i) {
+
+  if (i == annee_actuelle) {
+    ifelse(mois_actuel != 1, mois <- mois_select(mois), break)
+  }
+  map_dfr(mois, function(j) {
+    jour <- nbr_jour_mois(j, i)
+
+    map_dfr(1:jour, function(k) {
+      #setTxtProgressBar(pb,k)
+      sleep()
+
+      ifelse(k == 1,
+        url <- str_c("https://www.infoclimat.fr/observations-meteo/archives/", k, "er/", j, "/", i, "/lille-lesquin/07015.html"),
+        url <- str_c("https://www.infoclimat.fr/observations-meteo/archives/", k, "/", accent(j), "/", i, "/lille-lesquin/07015.html")
+      ) 
+      print(url)
+      meteo_jour_heure <- url %>%
+        read_html() %>%
+        html_nodes("#tableau-releves") %>%
+        .[[1]] %>%
+        html_table()
+
+      meteo_jour_heure <- select(
+        meteo_jour_heure, Heure, Température, Pluie, Humidité,
+        `Pt. de rosée`, `Vent moyen (raf.)`, Visibilité
+      )
+
+      colnames(meteo_jour_heure) <- c(
+        "Date", "Temperature", "Pluie",
+        "Humidite", "Pt.de.rosee", "Rafale", "Visibilite"
+      )
+
+      if (j == "decembre") {
+        j <- "décembre"
+      }
+      else if (j == "fevrier") {
+        j <- "février"
+      }
+
+      meteo_jour_heure$Date <- dmy_h(str_c(k, " ", j, " ", i, " ", meteo_jour_heure$Date))
+      # climats <- rbind(climats, climat_annee)
+      meteo_jour_heure
+    })
+  })
+})
+
+write.csv(meteo_heure, "meteo_heure.csv", row.names = FALSE)
+#tictoc::toc()
+```
+
+
+
+
+# Température Journalière
+
+
+
+```{r meteo_jour, cache=TRUE}
+climats <- data.frame()
+
+for (i in annee) {
+  if (i == annee_actuelle) {
+    ifelse(mois_actuel != 1, mois <- mois_select(mois), break)
+  }
+
+  for (j in mois) {
+    url <- str_c("https://www.infoclimat.fr/climatologie-mensuelle/07015/", j, "/", i, "/lille-lesquin.html")
+
+    climat_annee <- url %>%
+      read_html() %>%
+      html_nodes("#tableau-releves") %>%
+      .[[1]] %>%
+      html_table()
+
+    climat_annee <- climat_annee[1:which.max(grep("\\d", climat_annee$Jour)), c(1:4, 6)]
+    colnames(climat_annee) <- c("Date", "Temp.min", "Temp.max", "Precip", "Rafale")
+
+    climat_annee$Date <- grep("\\d", climat_annee$Date)
+    if (j == "decembre") {
+      j <- "décembre"
+    }
+    else if (j == "fevrier") {
+      j <- "février"
+    }
+
+    climat_annee$Date <- dmy(str_c(climat_annee$Date, " ", j, " ", i))
+    climats <- rbind(climats, climat_annee)
+  }
+}
+```
+
+```{r}
+DT::datatable(climats)
+```
+
+
+```{r}
+climats$Precip <- str_sub(climats$Precip, 1, str_length(climats$Precip) - 2) %>%
+  as.double()
+climats$Rafale <- str_sub(climats$Rafale, 1, 5) %>%
+  str_trim() %>%
+  as.double()
+
+length_temp_min <- str_match(climats$Temp.min, "[-|+|0][0-9]{1,2}[.][0-9]") %>%
+  str_length()
+
+climats$Temp.min <- str_sub(
+  climats$Temp.min,
+  length_temp_min + 1,
+  str_length(climats$Temp.min) - 2
+) %>%
+  as.double()
+
+length_temp_max <- str_match(climats$Temp.max, "[-|+|0][0-9]{1,2}[.][0-9]") %>%
+  str_length()
+
+climats$Temp.max <- str_sub(
+  climats$Temp.max,
+  length_temp_max + 1,
+  str_length(climats$Temp.max) - 2
+) %>%
+  as.double()
+DT::datatable(climats)
+```
+
+
+```{r}
+str(climats)
+```
+
+```{r}
+summary(climats)
+```
+
+
+
+
