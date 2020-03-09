@@ -15,11 +15,46 @@ if (!require(pacman)) {
   require(pacman)
 }
 
-p_load(rvest, xml2, tidyverse, lubridate, DT, pander, furrr)
+p_load(rvest, xml2, tidyverse, lubridate, DT, pander, furrr, readr)
 ```
 
 
 # Température quotidienne
+
+```{r}
+url <- "https://www.historique-meteo.net/"
+session <- html_session(url)
+pgform <- html_form(session)[[1]]
+pgform <- set_values(pgform, q = "Paris")
+result <- submit_form(session, pgform)
+
+export_csv <- read_html(result) %>%
+  html_node("a.btn.btn-small.btn-theme.pull-right") %>%
+  html_attr("href")
+
+download.file(paste0(url, export_csv),
+  destfile = "export-paris.csv",
+  quiet = TRUE,
+  mode = "w"
+)
+```
+
+```{r}
+export_paris <- read_csv("export-paris.csv", skip = 3)
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
 ```{r fonctions, cache=TRUE}
 nbr_jour_mois <- function(mois, annee) {
   if (mois == "janvier" || mois == "mars" || mois == "octobre" || mois == "decembre") {
@@ -55,35 +90,22 @@ mois_select <- function(x) {
 }
 
 sleep <- function() {
-    sleep_interval <- c(5, 5.1)
-    sleep_duration <- runif(1, sleep_interval[1], sleep_interval[2])
-    return(Sys.sleep(sleep_duration))
-
+  sleep_interval <- c(5, 5.1)
+  sleep_duration <- runif(1, sleep_interval[1], sleep_interval[2])
+  return(Sys.sleep(sleep_duration))
 }
 ```
 
 
-
-```{r}
+```{r meteo_heure, cache=TRUE}
 mois <- c("janvier", "fevrier", "mars", "avril", "octobre", "novembre", "decembre")
-#mois <- c("fevrier", "mars")
+# mois <- c("fevrier", "mars")
 annee_actuelle <- year(today())
 mois_actuel <- month(today())
 annee <- 2009:annee_actuelle
-```
 
-
-```{r meteo_heure, cache=TRUE}
-#future::plan(multiprocess)
-#total <- length(annee)
-#pb <- progress::progress_bar$new(format = "[:bar] :current/:total (:percent)", total = total)
-#pb <- progress_bar$new(
-#  format = "  downloading :what [:bar] :percent eta: :eta",
-#  clear = FALSE, total = 200, width = 60)
-
-#tictoc::tic()
+# tictoc::tic()
 meteo_heure <- map_dfr(annee, function(i) {
-
   if (i == annee_actuelle) {
     ifelse(mois_actuel != 1, mois <- mois_select(mois), break)
   }
@@ -91,13 +113,13 @@ meteo_heure <- map_dfr(annee, function(i) {
     jour <- nbr_jour_mois(j, i)
 
     map_dfr(1:jour, function(k) {
-      #setTxtProgressBar(pb,k)
+      # setTxtProgressBar(pb,k)
       sleep()
 
       ifelse(k == 1,
         url <- str_c("https://www.infoclimat.fr/observations-meteo/archives/", k, "er/", j, "/", i, "/lille-lesquin/07015.html"),
         url <- str_c("https://www.infoclimat.fr/observations-meteo/archives/", k, "/", accent(j), "/", i, "/lille-lesquin/07015.html")
-      ) 
+      )
       print(url)
       meteo_jour_heure <- url %>%
         read_html() %>%
@@ -130,7 +152,7 @@ meteo_heure <- map_dfr(annee, function(i) {
 })
 
 write.csv(meteo_heure, "meteo_heure.csv", row.names = FALSE)
-#tictoc::toc()
+# tictoc::toc()
 ```
 
 
@@ -216,7 +238,3 @@ str(climats)
 ```{r}
 summary(climats)
 ```
-
-
-
-
