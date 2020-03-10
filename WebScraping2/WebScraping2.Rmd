@@ -22,25 +22,49 @@ p_load(rvest, xml2, tidyverse, lubridate, DT, pander, furrr, readr)
 # Température quotidienne
 
 ```{r}
-url <- "https://www.historique-meteo.net/"
-session <- html_session(url)
-pgform <- html_form(session)[[1]]
-pgform <- set_values(pgform, q = "Paris")
-result <- submit_form(session, pgform)
 
-export_csv <- read_html(result) %>%
-  html_node("a.btn.btn-small.btn-theme.pull-right") %>%
-  html_attr("href")
-
-download.file(paste0(url, export_csv),
-  destfile = "export-paris.csv",
-  quiet = TRUE,
-  mode = "w"
-)
 ```
 
 ```{r}
-export_paris <- read_csv("export-paris.csv", skip = 3)
+  download.file(paste0(url, export_csv),
+    destfile = paste0("Data/", i, ".csv"),
+    quiet = TRUE,
+    mode = "w"
+  )
+```
+
+```{r}
+villes <- c("Lille", "Paris", "Lyon", "Bordeaux", "Grenoble", "Chambéry", "Valence", "Marseille", "Rennes",
+            "Bourg-en-bresse", "Nice", "Cannes", "Toulon", "Aix-en-provence","Nimes", "Montpellier",  
+            "Toulouse", "Nantes", "Caen", "Dijon","La rochelle", "Brest", "Quimper", "Amiens", "Reims",
+             "Rouen", "Metz", "Nancy","Strasbourg", "Besançon", "Troyes", "Orléans", "Tours", "Le Mans", "Angers",
+            "Poitiers", "Limoges", "Clermont-ferrand", "Pau")
+
+Ville <- c()
+
+donnees <- future_map_dfr(villes, function(i) {
+  url <- "https://www.historique-meteo.net/"
+  session <- html_session(url)
+  pgform <- html_form(session)[[1]]
+  pgform <- set_values(pgform, q = i)
+  result <- submit_form(session, pgform)
+
+  export_csv <- read_html(result) %>%
+    html_node("a.btn.btn-small.btn-theme.pull-right") %>%
+    html_attr("href")
+  
+  fichier_ville <- read_csv(paste0(url, export_csv), skip = 3) %>% 
+  select(DATE, WINDSPEED_MAX_KMH, TEMPERATURE_MORNING_C, TEMPERATURE_NOON_C,
+         TEMPERATURE_EVENING_C, PRECIP_TOTAL_DAY_MM, HUMIDITY_MAX_PERCENT,
+         VISIBILITY_AVG_KM, TOTAL_SNOW_MM, SUNHOUR, OPINION) %>% 
+    mutate_at(vars(TOTAL_SNOW_MM, SUNHOUR), as.numeric) %>% 
+  mutate(Ville = c(Ville, i))
+})
+```
+
+```{r}
+
+
 ```
 
 
